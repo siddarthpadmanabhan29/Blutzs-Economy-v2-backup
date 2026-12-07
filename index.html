@@ -619,7 +619,7 @@
                                     </div>
                                 </button>
                             </div>
-                            <p style="font-size: 0.7rem; color: #f43f5e; margin-top: 14px; font-weight: 800; text-align: center;">Bundle: $105k total</p>
+                            <p data-insurance-section-price="blutzs" style="font-size: 0.7rem; color: #f43f5e; margin-top: 14px; font-weight: 800; text-align: center;">Section total: Loading...</p>
                         </div>
 
                         <!-- Dark Blue -->
@@ -647,7 +647,7 @@
                                     </div>
                                 </button>
                             </div>
-                            <p style="font-size: 0.7rem; color: #3b82f6; margin-top: 14px; font-weight: 800; text-align: center;">Bundle: $105k total</p>
+                            <p data-insurance-section-price="darkblue" style="font-size: 0.7rem; color: #3b82f6; margin-top: 14px; font-weight: 800; text-align: center;">Section total: Loading...</p>
                         </div>
 
                         <!-- Cross Go -->
@@ -675,7 +675,7 @@
                                     </div>
                                 </button>
                             </div>
-                            <p style="font-size: 0.7rem; color: #10b981; margin-top: 14px; font-weight: 800; text-align: center;">Bundle: $105k total</p>
+                            <p data-insurance-section-price="crossgo" style="font-size: 0.7rem; color: #10b981; margin-top: 14px; font-weight: 800; text-align: center;">Section total: Loading...</p>
                         </div>
                     </div>
 
@@ -685,8 +685,8 @@
                             <div>
                                 <h4 style="margin: 0; color: #f59e0b; font-size: 0.95rem; text-transform: uppercase;">Calculated Monthly Premium</h4>
                                 <p style="margin: 4px 0 0 0; font-size: 0.75rem; color: var(--text-muted);">Recurring 30-day billing cycle.</p>
-                                <p style="font-size: 0.72rem; color: #f59e0b; font-weight: bold; margin-top: 6px; background: rgba(245,158,11,0.1); padding: 4px 10px; border-radius: var(--radius-xs); display: inline-block;">
-                                    MASTER DEAL: Select all 9 modules for a flat $290k rate!
+                                <p id="insurance-all-in-price" style="font-size: 0.72rem; color: #f59e0b; font-weight: bold; margin-top: 6px; background: rgba(245,158,11,0.1); padding: 4px 10px; border-radius: var(--radius-xs); display: inline-block;">
+                                    5% MASTER DEAL: Select all 9 modules and save 5%.
                                 </p>
                             </div>
                             <div>
@@ -967,6 +967,7 @@
                                 <div id="admin-pricing-category-menu" class="admin-debt-type-menu" role="menu" hidden>
                                     <button class="admin-debt-type-option" type="button" role="menuitemradio" aria-checked="true" data-value="bps">BPS Shop</button>
                                     <button class="admin-debt-type-option" type="button" role="menuitemradio" aria-checked="false" data-value="membership">Membership</button>
+                                    <button class="admin-debt-type-option" type="button" role="menuitemradio" aria-checked="false" data-value="insurance">Insurance</button>
                                 </div>
                             </div>
                         </div>
@@ -1009,6 +1010,7 @@
                                 </label>
                                 <button id="admin-save-membership-price" type="button" class="btn-primary">Save Price</button>
                             </div>
+
                             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; align-items: end;">
                                 <label class="stat-label">SALE PLANS
                                     <select id="admin-membership-sale-plan" style="display: block; width: 100%; margin-top: 6px;">
@@ -1029,6 +1031,13 @@
                                 <button id="admin-save-membership-sale" type="button" class="btn-primary" style="background: #f59e0b; color: #000;">Flash Sale</button>
                                 <button id="admin-clear-membership-sale" type="button" class="btn-danger" disabled>End</button>
                             </div>
+                        </div>
+
+                        <div id="admin-insurance-pricing-panel" class="admin-pricing-panel" hidden>
+                            <div id="admin-insurance-pricing-status" role="status" style="padding: 12px; margin-bottom: 16px; background: rgba(59,130,246,0.08); border-left: 3px solid #3b82f6; font-size: 0.82rem;">Loading insurance pricing...</div>
+                            <p style="font-size: 0.8rem; color: var(--text-muted);">Set individual policy prices. Selecting all 9 policies applies an automatic 5% discount. Active policies adopt current prices at their next renewal.</p>
+                            <div id="admin-insurance-pricing-controls" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; align-items: end; margin-bottom: 16px;"></div>
+                            <button id="admin-save-insurance-pricing" type="button" class="btn-primary" style="background: #3b82f6;">Save Insurance Pricing</button>
                         </div>
                     </div>
 

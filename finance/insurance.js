@@ -1,18 +1,22 @@
 // ---------- insurance.js (ULTRA-MODERN REDESIGN + SLACK RESTORED) ----------
 import { db, auth } from "../firebaseConfig.js";
 import { 
-    doc, updateDoc, increment, runTransaction 
+    doc, updateDoc, increment, runTransaction, onSnapshot
 } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore.js";
 import { logHistory } from "../historyManager.js";
 import { sendSlackMessage } from "../slackNotifier.js";
 import { buildBpsBalanceUpdate } from "../expirationUtils.js";
+import {
+    ALL_POLICIES_DISCOUNT,
+    calculateInsurancePremium,
+    calculateInsuranceSectionTotals,
+    DEFAULT_INSURANCE_PRICING,
+    INSURANCE_POLICIES,
+    normalizeInsurancePricing
+} from "./insurancePricing.js";
 
-// UPDATED PRICING CONFIGURATION
-const PRICING = {
-    SINGLE_PKG: 35000,
-    ALL_IN_FLAT: 290000,
-    TOTAL_COUNT: 9
-};
+const insurancePricingRef = doc(db, "settings", "insurancePricing");
+let currentInsurancePricing = DEFAULT_INSURANCE_PRICING;
 
 const POLICY_MAP = {
     "blutzs_c": "contract_guard", 
@@ -62,8 +66,39 @@ export function initInsurance(userData) {
 
     let stagingPackages = new Set(initialList);
 
-    const calculateTotal = (count) =>
-        count === PRICING.TOTAL_COUNT ? PRICING.ALL_IN_FLAT : count * PRICING.SINGLE_PKG;
+    const calculateTotal = () =>
+        calculateInsurancePremium(Array.from(stagingPackages), currentInsurancePricing);
+
+    const refreshPriceLabels = () => {
+        INSURANCE_POLICIES.forEach(({ key }) => {
+            const button = document.querySelector(`.package-option[data-pkg="${key}"]`);
+            const packageInfo = button?.querySelector(".package-info");
+            if (!packageInfo) return;
+
+            let priceLabel = packageInfo.querySelector(".insurance-policy-price");
+            if (!priceLabel) {
+                priceLabel = document.createElement("span");
+                priceLabel.className = "insurance-policy-price";
+                priceLabel.style.cssText = "display: block; margin-top: 5px; color: #f59e0b; font-size: 0.72rem; font-weight: 800;";
+                packageInfo.appendChild(priceLabel);
+            }
+            priceLabel.textContent = `$${currentInsurancePricing.policyPrices[key].toLocaleString()} / month`;
+        });
+
+        const sectionTotals = calculateInsuranceSectionTotals(currentInsurancePricing);
+        document.querySelectorAll("[data-insurance-section-price]").forEach((label) => {
+            const sectionTotal = sectionTotals[label.dataset.insuranceSectionPrice];
+            label.textContent = `Section total: $${sectionTotal.toLocaleString()} / month`;
+        });
+        const allInLabel = document.getElementById("insurance-all-in-price");
+        if (allInLabel) {
+            const allPolicyPrice = calculateInsurancePremium(
+                INSURANCE_POLICIES.map(({ key }) => key),
+                currentInsurancePricing
+            );
+            allInLabel.textContent = `${ALL_POLICIES_DISCOUNT * 100}% MASTER DEAL: Select all 9 modules for $${allPolicyPrice.toLocaleString()} / month.`;
+        }
+    };
 
     // ─── UI Refresh ──────────────────────────────────────────────────────────
 
@@ -120,7 +155,7 @@ export function initInsurance(userData) {
             }
         });
 
-        const total = calculateTotal(stagingPackages.size);
+        const total = calculateTotal();
         if (totalDisplay) {
             totalDisplay.textContent = `$${total.toLocaleString()}`;
             totalDisplay.style.color = stagingPackages.size > 0 ? "var(--text-main)" : "var(--text-muted)";
@@ -214,16 +249,22 @@ export function initInsurance(userData) {
     // ─── Action handlers ──────────────────────────────────────────────────────
 
     const handleInitialActivation = async () => {
-        const total = calculateTotal(stagingPackages.size);
+        const total = calculateTotal();
         if (stagingPackages.size === 0) return alert("Select at least one policy.");
         if (!confirm(`Confirm activation for $${total.toLocaleString()}?`)) return;
 
         const userRef = doc(db, "users", auth.currentUser.uid);
         try {
-            await runTransaction(db, async (transaction) => {
+            const chargedTotal = await runTransaction(db, async (transaction) => {
                 const userSnap = await transaction.get(userRef);
+                const pricingSnap = await transaction.get(insurancePricingRef);
+                const latestPricing = normalizeInsurancePricing(pricingSnap.exists() ? pricingSnap.data() : {});
+                const currentTotal = calculateInsurancePremium(Array.from(stagingPackages), latestPricing);
+                if (currentTotal !== total) {
+                    throw new Error("Insurance prices changed. Review the updated total and confirm again.");
+                }
                 const balance = userSnap.data().balance || 0;
-                if (balance < total) throw "Insufficient balance.";
+                if (balance < currentTotal) throw new Error("Insufficient balance.");
 
                 const nextBill = new Date();
                 nextBill.setMonth(nextBill.getMonth() + 1);
@@ -231,24 +272,25 @@ export function initInsurance(userData) {
                 const finalPackages = Array.from(stagingPackages).map(toMappedKey);
 
                 transaction.update(userRef, {
-                    balance: increment(-total),
+                    balance: increment(-currentTotal),
                     "insurance.activePackages": finalPackages,
-                    "insurance.monthlyPremium": total,
+                    "insurance.monthlyPremium": currentTotal,
                     "insurance.nextBillingDate": nextBill.toISOString(),
                     "insurance.pendingPackages": null,
                     "insurance.pendingPremium": null,
                     "activePolicies": finalPackages
                 });
+                return currentTotal;
             });
 
-            sendSlackMessage(`🛡️ *New Insurance Policy:* ${userData.username} activated ${stagingPackages.size} modules for $${total.toLocaleString()}.`);
-            await logHistory(auth.currentUser.uid, `Insurance Activated: -$${total.toLocaleString()}`, "membership");
+            sendSlackMessage(`🛡️ *New Insurance Policy:* ${userData.username} activated ${stagingPackages.size} modules for $${chargedTotal.toLocaleString()}.`);
+            await logHistory(auth.currentUser.uid, `Insurance Activated: -$${chargedTotal.toLocaleString()}`, "membership");
             location.reload();
         } catch (e) { alert(e); }
     };
 
     const handleScheduleUpdate = async () => {
-        const total = calculateTotal(stagingPackages.size);
+        const total = calculateTotal();
         if (stagingPackages.size === 0) return alert("Use Cancel button.");
         if (!confirm(`Schedule this plan for next month?`)) return;
 
@@ -292,6 +334,25 @@ export function initInsurance(userData) {
         };
     }
 
+    onSnapshot(insurancePricingRef, (snapshot) => {
+        currentInsurancePricing = normalizeInsurancePricing(snapshot.exists() ? snapshot.data() : {});
+        refreshPriceLabels();
+        refreshUI();
+    }, (error) => {
+        console.error("Insurance pricing listener error:", error);
+        if (billingStatus) billingStatus.textContent = "Unable to load current insurance prices.";
+        document.querySelectorAll("[data-insurance-section-price]").forEach((label) => {
+            label.textContent = "Section total unavailable";
+        });
+    });
+
+    window.addEventListener("insurance-pricing-updated", (event) => {
+        currentInsurancePricing = normalizeInsurancePricing(event.detail || {});
+        refreshPriceLabels();
+        refreshUI();
+    });
+
+    refreshPriceLabels();
     refreshUI();
     processInsuranceCycle(auth.currentUser.uid, userData);
 }
@@ -311,23 +372,21 @@ async function processInsuranceCycle(uid, userData) {
 
     if (now >= billingDate) {
         try {
-            const userRef      = doc(db, "users", uid);
-            const premium      = userData.insurance.pendingPremium ?? userData.insurance.monthlyPremium;
-            const nextPackages = userData.insurance.pendingPackages ?? userData.insurance.activePackages;
+            const userRef = doc(db, "users", uid);
 
-            // FIX: Capture the actual transaction outcome in a variable so the
-            // Slack notification below reflects what Firestore actually did,
-            // rather than the pre-transaction outer variables which could diverge
-            // if the transaction retried or the balance check failed mid-flight.
-            let didLapse = false;
+            let renewalResult = { didLapse: false, premium: 0 };
 
             await runTransaction(db, async (transaction) => {
-                const userSnap    = await transaction.get(userRef);
+                const userSnap = await transaction.get(userRef);
+                const pricingSnap = await transaction.get(insurancePricingRef);
+                const liveInsurance = userSnap.data()?.insurance || {};
                 const liveBalance = userSnap.data().balance || 0;
+                const nextPackages = liveInsurance.pendingPackages ?? liveInsurance.activePackages;
+                const pricing = normalizeInsurancePricing(pricingSnap.exists() ? pricingSnap.data() : {});
+                const premium = calculateInsurancePremium(nextPackages || [], pricing);
                 const shouldLapse = !nextPackages || nextPackages.length === 0 || liveBalance < premium;
 
-                // Reset each retry so the final committed state is always accurate.
-                didLapse = shouldLapse;
+                renewalResult = { didLapse: shouldLapse, premium };
 
                 if (shouldLapse) {
                     transaction.update(userRef, {
@@ -354,11 +413,11 @@ async function processInsuranceCycle(uid, userData) {
             });
 
             // Notify based on what the transaction actually committed.
-            if (didLapse) {
+            if (renewalResult.didLapse) {
                 sendSlackMessage(`❌ *Insurance Lapsed:* ${userData.username}'s coverage has expired or was terminated due to insufficient funds.`);
             } else {
-                sendSlackMessage(`♻️ *Insurance Renewed:* ${userData.username} paid $${premium.toLocaleString()} for the upcoming cycle.`);
-                await logHistory(uid, `Insurance Renewed: -$${premium.toLocaleString()}`, "membership");
+                sendSlackMessage(`♻️ *Insurance Renewed:* ${userData.username} paid $${renewalResult.premium.toLocaleString()} for the upcoming cycle.`);
+                await logHistory(uid, `Insurance Renewed: -$${renewalResult.premium.toLocaleString()}`, "membership");
             }
         } catch (e) { console.error(e); }
     }

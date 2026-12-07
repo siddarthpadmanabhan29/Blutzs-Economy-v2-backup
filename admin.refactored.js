@@ -43,6 +43,7 @@ export async function initializeAdminPanel() {
     const { listenForAppeals, initFinesUI, initAdminDebtWaivers } = await import("./admin/adminFines.js");
     const { listenToAllEscrow } = await import("./admin/adminEscrow.js");
     const { initMembershipsUI, loadRenewalRequests } = await import("./admin/adminMembers.js");
+    const { initInsurancePricingUI } = await import("./admin/adminInsurancePricing.js");
     const { initCosmeticsUI } = await import("./admin/adminCosmetics.js");
     const { initContractsUI, initEmploymentUI } = await import("./admin/adminContracts.js");
     const { initShopUI, initSubscriptionShopUI, initStockMarketAdminUI } = await import("./admin/adminShop.js");
@@ -56,6 +57,7 @@ export async function initializeAdminPanel() {
     initSubscriptionShopUI();
     initStockMarketAdminUI();
     initMembershipsUI();
+    initInsurancePricingUI();
     initFinesUI();
     initAdminDebtWaivers();
     initCosmeticsUI();

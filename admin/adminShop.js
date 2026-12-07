@@ -51,8 +51,9 @@ function initPricingCategoryPicker() {
   const options = menu?.querySelectorAll(".admin-debt-type-option");
   const bpsPanel = document.getElementById("admin-bps-pricing-panel");
   const membershipPanel = document.getElementById("admin-membership-pricing-panel");
+  const insurancePanel = document.getElementById("admin-insurance-pricing-panel");
 
-  if (!picker || !category || !trigger || !menu || !selectedLabel || !options || !bpsPanel || !membershipPanel) return;
+  if (!picker || !category || !trigger || !menu || !selectedLabel || !options || !bpsPanel || !membershipPanel || !insurancePanel) return;
 
   const closeMenu = () => {
     menu.hidden = true;
@@ -73,6 +74,7 @@ function initPricingCategoryPicker() {
       options.forEach((item) => item.setAttribute("aria-checked", String(item === option)));
       bpsPanel.hidden = selectedCategory !== "bps";
       membershipPanel.hidden = selectedCategory !== "membership";
+      insurancePanel.hidden = selectedCategory !== "insurance";
       closeMenu();
       trigger.focus();
     });
