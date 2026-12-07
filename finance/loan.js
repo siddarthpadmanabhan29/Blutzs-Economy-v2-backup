@@ -2,6 +2,7 @@
 import { db, auth } from "../firebaseConfig.js";
 import { doc, updateDoc, increment, getDoc } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore.js";
 import { logHistory } from "../historyManager.js";
+import { getLoanProduct, normalizeLoanProducts } from "./loanProducts.js";
 
 /**
  * getCreditStatus
@@ -40,7 +41,12 @@ export async function applyInterest(uid, userData) {
     const daysElapsed = Math.floor(diffInMs / msInDay);
 
     if (daysElapsed > 0) {
-        const interestRate = [750000, 1000000].includes(userData.originalLoanAmount) ? 0.02 : 0.05;
+        const configSnap = await getDoc(doc(db, "settings", "loanConfig"));
+        const products = normalizeLoanProducts(configSnap.exists() ? configSnap.data().products : undefined);
+        const product = getLoanProduct(products, userData.loanProductId, userData.originalLoanAmount);
+        const interestRate = product
+            ? product.dailyInterestPercent / 100
+            : ([750000, 1000000].includes(userData.originalLoanAmount) ? 0.02 : 0.05);
         const interestPerDay = userData.activeLoan * interestRate;
         const totalInterestToAdd = interestPerDay * daysElapsed;
         
@@ -65,7 +71,7 @@ export async function applyInterest(uid, userData) {
  * takeOutLoan
  * Tiered borrowing logic. 
  */
-export async function takeOutLoan(amount) {
+export async function takeOutLoan(productId) {
     const user = auth.currentUser;
     if (!user) return;
 
@@ -73,6 +79,19 @@ export async function takeOutLoan(amount) {
     const snap = await getDoc(userRef);
     if (!snap.exists()) return;
     const data = snap.data();
+    let product;
+    try {
+        const configSnap = await getDoc(doc(db, "settings", "loanConfig"));
+        const products = normalizeLoanProducts(configSnap.exists() ? configSnap.data().products : undefined);
+        product = products.find((item) => item.id === productId && item.enabled);
+    } catch (error) {
+        console.error("Loan settings load error:", error);
+        alert("Unable to load current loan options. Please try again.");
+        return;
+    }
+
+    if (!product) return alert("This loan option is no longer available.");
+    const amount = product.amount;
 
     // 1. Basic Validations
     if (data.activeLoan > 0) return alert("You already have an active loan.");
@@ -124,6 +143,7 @@ export async function takeOutLoan(amount) {
             loanStartDate: now.toISOString(),
             lastInterestApplied: now.toISOString(),
             loanDeadline: deadline.toISOString(),
+            loanProductId: product.id,
             loanDiscountAppliedForLoanStartDate: null,
             creditScore: currentScore - 15 
             ,...(protectionApplies ? { "insurance.loanProtectionLastPaid": now.toISOString() } : {})
@@ -185,6 +205,7 @@ export async function repayLoan() {
             creditScore: currentScore + reward,
             lastInterestApplied: null,
             lastRepaymentDate: now.toISOString(),
+            loanProductId: null,
             loanDiscountAppliedForLoanStartDate: null
         });
 

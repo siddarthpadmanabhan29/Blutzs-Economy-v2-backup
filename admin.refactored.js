@@ -39,6 +39,7 @@ export async function initializeAdminPanel() {
     // Dynamic imports to load only what's needed
     const { initAdminUI } = await import("./admin/adminUtils.js");
     const { initEconomyUI, listenToEconomyStats } = await import("./admin/adminEconomy.js");
+    const { initAdminLoansUI } = await import("./admin/adminLoans.js");
     const { listenForAdminLottery, listenToGlobalTickets, listenForAdminRoster } = await import("./admin/adminLottery.js");
     const { listenForAppeals, initFinesUI, initAdminDebtWaivers } = await import("./admin/adminFines.js");
     const { listenToAllEscrow } = await import("./admin/adminEscrow.js");
@@ -53,6 +54,7 @@ export async function initializeAdminPanel() {
     // Initialize all UI listeners (event bindings)
     initAdminUI();
     initEconomyUI();
+    initAdminLoansUI();
     initShopUI();
     initSubscriptionShopUI();
     initStockMarketAdminUI();

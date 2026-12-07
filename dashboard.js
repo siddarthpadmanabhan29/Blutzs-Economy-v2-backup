@@ -7,6 +7,7 @@ import { doc, onSnapshot, updateDoc, collection, query, orderBy, limit, getDoc, 
 import { logHistory } from "./historyManager.js";
 import { renderSavings } from "./finance/retirement.js"; 
 import { applyInterest, takeOutLoan, repayLoan, getCreditStatus } from "./finance/loan.js"; 
+import { DEFAULT_LOAN_PRODUCTS, getEligibleLoanProducts, getLoanProduct, getLoanTierLabel, normalizeLoanProducts } from "./finance/loanProducts.js";
 import { applyFineInterestIfNeeded, buildDebtPaymentPreview, getDebtLedger, payDebtChunk } from "./debtManager.js";
 import { sendSlackMessage } from "./slackNotifier.js";
 
@@ -166,10 +167,75 @@ const securityLockIcon = document.getElementById("security-lock-icon");
 const walletSecurityStatus = document.getElementById("wallet-security-status");
 
 let currentDashboardData = null;
+let currentLoanProducts = DEFAULT_LOAN_PRODUCTS.map((product) => ({ ...product }));
 let interestTimerInterval = null; 
 let cachedHistory = []; 
 let debtCountdownInterval = null;
 let tabSystemInitialized = false;
+
+function renderLoanOptions() {
+    if (!loanAmountSelect || !loanSelectPanel) return;
+    const creditStatus = getCreditStatus(Number(currentDashboardData?.creditScore || 600));
+    const availableProducts = getEligibleLoanProducts(currentLoanProducts, creditStatus.max);
+    const selectedProductId = availableProducts.some((product) => product.id === loanAmountSelect.value)
+        ? loanAmountSelect.value
+        : availableProducts[0]?.id || "";
+
+    loanAmountSelect.replaceChildren();
+    loanSelectPanel.replaceChildren();
+    for (const product of availableProducts) {
+        const tierLabel = getLoanTierLabel(product.amount);
+        const nameSuffix = product.name === `$${product.amount.toLocaleString()}` ? "" : ` · ${product.name}`;
+        const option = document.createElement("option");
+        option.value = product.id;
+        option.textContent = `$${product.amount.toLocaleString()}${nameSuffix} (${tierLabel}, ${product.dailyInterestPercent}% daily)`;
+        loanAmountSelect.appendChild(option);
+
+        const panelOption = document.createElement("div");
+        panelOption.className = "loan-select-option";
+        panelOption.dataset.value = product.id;
+        panelOption.setAttribute("role", "option");
+        panelOption.setAttribute("aria-selected", String(product.id === selectedProductId));
+        if (product.id === selectedProductId) panelOption.classList.add("selected");
+
+        const amountLabel = document.createElement("span");
+        amountLabel.className = "loan-opt-amount";
+        amountLabel.textContent = `$${product.amount.toLocaleString()}${nameSuffix}`;
+        const rateLabel = document.createElement("span");
+        rateLabel.className = "loan-opt-tag";
+        rateLabel.textContent = `${tierLabel} · ${product.dailyInterestPercent}% Daily`;
+        panelOption.append(amountLabel, rateLabel);
+        loanSelectPanel.appendChild(panelOption);
+    }
+
+    loanAmountSelect.value = selectedProductId;
+    if (loanSelectTriggerLabel) {
+        const product = availableProducts.find((item) => item.id === selectedProductId);
+        loanSelectTriggerLabel.textContent = product
+            ? `$${product.amount.toLocaleString()}${product.name === `$${product.amount.toLocaleString()}` ? "" : ` · ${product.name}`} (${product.dailyInterestPercent}% daily)`
+            : "No loan options available";
+    }
+    if (loanSelectTrigger) loanSelectTrigger.disabled = availableProducts.length === 0;
+    if (takeLoanBtn) takeLoanBtn.disabled = availableProducts.length === 0;
+}
+
+function updateLoanInterestRateDisplay() {
+    const data = currentDashboardData;
+    if (!data || Number(data.activeLoan || 0) <= 0) return;
+    const product = getLoanProduct(currentLoanProducts, data.loanProductId, data.originalLoanAmount);
+    const interestRate = product
+        ? product.dailyInterestPercent / 100
+        : ([750000, 1000000].includes(data.originalLoanAmount) ? 0.02 : 0.05);
+    if (dailyInterestEl) dailyInterestEl.textContent = `$${(Number(data.activeLoan) * interestRate).toLocaleString()}`;
+    if (dailyInterestLabelEl) dailyInterestLabelEl.textContent = `Daily Interest (${interestRate * 100}%)`;
+}
+
+renderLoanOptions();
+onSnapshot(doc(db, "settings", "loanConfig"), (snapshot) => {
+    currentLoanProducts = normalizeLoanProducts(snapshot.exists() ? snapshot.data().products : undefined);
+    renderLoanOptions();
+    updateLoanInterestRateDisplay();
+}, (error) => console.error("Loan settings listener error:", error));
 
 // Read-only accessors so other modules (e.g. aiChat.js) can reuse the already-live
 // snapshot data instead of issuing their own extra Firestore reads.
@@ -926,6 +992,7 @@ function updateDashboardUI(user, dynamicRate) {
   if (displayCreditScore) {
       displayCreditScore.innerHTML = `${score} <span style="color: ${status.color}; font-weight: bold; margin-left: 5px;">(${status.label})</span>`;
   }
+  renderLoanOptions();
 
   const activeDebt = data.activeLoan || 0;
   if (activeDebt > 0) {
@@ -956,14 +1023,7 @@ function updateDashboardUI(user, dynamicRate) {
           }
       }
       
-      const interestRate = [750000, 1000000].includes(data.originalLoanAmount) ? 0.02 : 0.05;
-      if (dailyInterestEl) {
-          const liveInterest = activeDebt * interestRate;
-          dailyInterestEl.textContent = `$${liveInterest.toLocaleString()}`;
-      }
-      if (dailyInterestLabelEl) {
-          dailyInterestLabelEl.textContent = `Daily Interest (${interestRate * 100}%)`;
-      }
+      updateLoanInterestRateDisplay();
 
       if (data.lastInterestApplied) {
           if (interestTimerInterval) clearInterval(interestTimerInterval);
@@ -1240,7 +1300,7 @@ clearFiltersBtn?.addEventListener("click", () => {
     renderUnifiedHistory();
 });
 
-takeLoanBtn?.addEventListener("click", () => takeOutLoan(parseInt(loanAmountSelect.value)));
+takeLoanBtn?.addEventListener("click", () => takeOutLoan(loanAmountSelect.value));
 repayLoanBtn?.addEventListener("click", () => repayLoan());
 
 payDebtBtn?.addEventListener("click", async () => {
@@ -1326,8 +1386,6 @@ payFullDebtBtn?.addEventListener("click", async () => {
 
 /* ---------- LOAN AMOUNT: CUSTOM DROPDOWN ---------- */
 if (loanSelectTrigger && loanSelectPanel && loanAmountSelect) {
-    const loanOptionEls = loanSelectPanel.querySelectorAll(".loan-select-option");
-
     const closeLoanPanel = () => {
         loanSelectPanel.classList.remove("open");
         loanSelectTrigger.setAttribute("aria-expanded", "false");
@@ -1335,12 +1393,12 @@ if (loanSelectTrigger && loanSelectPanel && loanAmountSelect) {
 
     const selectLoanOption = (optionEl) => {
         loanAmountSelect.value = optionEl.dataset.value;
-        loanOptionEls.forEach(el => {
+        loanSelectPanel.querySelectorAll(".loan-select-option").forEach(el => {
             const isSelected = el === optionEl;
             el.classList.toggle("selected", isSelected);
             el.setAttribute("aria-selected", String(isSelected));
         });
-        loanSelectTriggerLabel.innerHTML = `${optionEl.querySelector(".loan-opt-amount").textContent} <em>${optionEl.querySelector(".loan-opt-tag").textContent}</em>`;
+        loanSelectTriggerLabel.textContent = `${optionEl.querySelector(".loan-opt-amount").textContent} (${optionEl.querySelector(".loan-opt-tag").textContent})`;
         loanAmountSelect.dispatchEvent(new Event("change"));
     };
 
@@ -1350,11 +1408,12 @@ if (loanSelectTrigger && loanSelectPanel && loanAmountSelect) {
         loanSelectTrigger.setAttribute("aria-expanded", String(isOpen));
     });
 
-    loanOptionEls.forEach(optionEl => {
-        optionEl.addEventListener("click", () => {
+    loanSelectPanel.addEventListener("click", (event) => {
+        const optionEl = event.target.closest(".loan-select-option");
+        if (optionEl) {
             selectLoanOption(optionEl);
             closeLoanPanel();
-        });
+        }
     });
 
     document.addEventListener("click", (e) => {

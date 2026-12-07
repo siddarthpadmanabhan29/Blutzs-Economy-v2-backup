@@ -434,45 +434,14 @@
                         <label class="stat-label" style="display: block; margin-bottom: 8px;">Select Facility Tranche</label>
                         <div style="display: flex; gap: 12px; align-items: center;">
                             <div id="loan-select" class="loan-select">
-                                <select id="loan-amount-select" class="loan-select-native">
-                                    <option value="50000">$50,000 (Fair+)</option>
-                                    <option value="100000">$100,000 (Good+)</option>
-                                    <option value="250000">$250,000 (Good+)</option>
-                                    <option value="500000">$500,000 (Elite+)</option>
-                                    <option value="750000">$750,000 (Elite+, 2% Daily Interest)</option>
-                                    <option value="1000000">$1,000,000 (Elite+, 2% Daily Interest)</option>
-                                </select>
+                                <select id="loan-amount-select" class="loan-select-native"></select>
 
                                 <button type="button" id="loan-select-trigger" class="loan-select-trigger" aria-haspopup="listbox" aria-expanded="false">
-                                    <span id="loan-select-trigger-label">$50,000 <em>Fair+</em></span>
+                                    <span id="loan-select-trigger-label">Loading loan options...</span>
                                     <span class="loan-select-arrow">▼</span>
                                 </button>
 
                                 <div id="loan-select-panel" class="loan-select-panel" role="listbox">
-                                    <div class="loan-select-option selected" data-value="50000" role="option" aria-selected="true">
-                                        <span class="loan-opt-amount">$50,000</span>
-                                        <span class="loan-opt-tag">Fair+</span>
-                                    </div>
-                                    <div class="loan-select-option" data-value="100000" role="option" aria-selected="false">
-                                        <span class="loan-opt-amount">$100,000</span>
-                                        <span class="loan-opt-tag">Good+</span>
-                                    </div>
-                                    <div class="loan-select-option" data-value="250000" role="option" aria-selected="false">
-                                        <span class="loan-opt-amount">$250,000</span>
-                                        <span class="loan-opt-tag">Good+</span>
-                                    </div>
-                                    <div class="loan-select-option" data-value="500000" role="option" aria-selected="false">
-                                        <span class="loan-opt-amount">$500,000</span>
-                                        <span class="loan-opt-tag">Elite+</span>
-                                    </div>
-                                    <div class="loan-select-option" data-value="750000" role="option" aria-selected="false">
-                                        <span class="loan-opt-amount">$750,000</span>
-                                        <span class="loan-opt-tag hot">Elite+ · 2% Daily</span>
-                                    </div>
-                                    <div class="loan-select-option" data-value="1000000" role="option" aria-selected="false">
-                                        <span class="loan-opt-amount">$1,000,000</span>
-                                        <span class="loan-opt-tag hot">Elite+ · 2% Daily</span>
-                                    </div>
                                 </div>
                             </div>
 
@@ -946,6 +915,26 @@
                             <p style="margin: 4px 0 0 0; font-size: 0.72rem; color: var(--text-muted); font-weight: 800;">ROOT PERMISSION AUTHORIZED // ARCHITECTURE OVERRIDE</p>
                         </div>
                         <span style="color: #10b981; font-weight: 800; font-size: 0.8rem; background: rgba(16,185,129,0.1); padding: 4px 12px; border-radius: var(--radius-full); border: 1px solid rgba(16,185,129,0.2);">ROOT ACCESS</span>
+                    </div>
+
+                    <!-- Loan Management -->
+                    <div class="admin-section" style="border: 1px solid rgba(245, 158, 11, 0.3); background: var(--bg-inset); border-radius: var(--radius-md); padding: 22px; margin-bottom: 24px;">
+                        <h3 style="color: #f59e0b; margin: 0 0 6px 0; font-size: 1.05rem;">🏦 Loan Management</h3>
+                        <p style="font-size: 0.8rem; color: var(--text-muted); margin: 0 0 16px 0;">Manage options shown to eligible borrowers. Interest-rate changes apply to outstanding loans at their next daily accrual; disabling an option only blocks new borrowing.</p>
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; align-items: end; margin-bottom: 16px;">
+                            <label class="stat-label">Loan name
+                                <input id="admin-loan-name" type="text" maxlength="50" placeholder="e.g. Starter Loan" style="display:block; width:100%; margin-top:6px;">
+                            </label>
+                            <label class="stat-label">Amount ($)
+                                <input id="admin-loan-amount" type="number" min="1" max="1000000" step="1" placeholder="50000" style="display:block; width:100%; margin-top:6px;">
+                            </label>
+                            <label class="stat-label">Daily interest (%)
+                                <input id="admin-loan-interest" type="number" min="0" max="100" step="0.01" placeholder="5" style="display:block; width:100%; margin-top:6px;">
+                            </label>
+                            <button id="admin-add-loan" type="button" class="btn-primary" style="background:#f59e0b; color:#111;">Create Loan Option</button>
+                        </div>
+                        <p id="admin-loan-status" role="status" style="font-size:0.8rem; color:var(--text-muted);"></p>
+                        <div id="admin-loan-products" style="display:grid; gap:10px; max-height:460px; overflow-y:auto;"></div>
                     </div>
 
                     <!-- Shop Pricing & Flash Sales -->
